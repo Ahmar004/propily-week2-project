@@ -26,6 +26,9 @@ async function pgliteDb(dir?: string): Promise<Db> {
 async function pgDb(url: string): Promise<Db> {
   const { Pool } = (await import("pg")).default;
   const pool = new Pool({ connectionString: url, max: Number(process.env.PG_POOL_MAX ?? 5), idleTimeoutMillis: 10_000 });
+  // the server may close an idle connection (Neon scales down, a restart, a dropped database);
+  // without this listener Node treats that as a crash. The pool simply opens a new connection next time.
+  pool.on("error", (e) => console.error("Idle database connection closed:", e.message));
   return {
     query: (s, p) => pool.query(s, p as unknown[]) as never,
     exec: (s) => pool.query(s),

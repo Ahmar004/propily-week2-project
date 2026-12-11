@@ -1,5 +1,5 @@
 {
-  "name": "app",
+  "name": "viewly",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -27,5 +27,6 @@
     "@types/react-dom": "^19",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
-  }
+  },
+  "type": "module"
 }

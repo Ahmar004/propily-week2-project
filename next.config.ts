@@ -33,7 +33,6 @@ const nextConfig: NextConfig = {
         // magic links live in the URL, so never send the URL to other sites
         { key: "Referrer-Policy", value: "no-referrer" },
         { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), interest-cohort=()" },
-        { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
       ],
     }];
   },

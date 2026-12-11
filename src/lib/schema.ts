@@ -175,4 +175,21 @@ end $$;
 drop trigger if exists viewings_audit on viewings;
 create trigger viewings_audit after insert or update on viewings
   for each row execute function audit_viewing();
+
+-- defence in depth for hosted Postgres (Neon or Supabase can expose tables through a data API):
+-- no other role may touch our tables, and only app_user may call the helper functions
+alter table login_failures enable row level security;
+revoke all on function app_agency(), app_uid(), app_role(), app_viewing(), landlord_owns(uuid),
+  applicant_sees_property(uuid), applicant_sees_agent(uuid), viewing_visible(viewings), viewing_writable(viewings), audit_viewing() from public;
+grant execute on function app_agency(), app_uid(), app_role(), app_viewing(), landlord_owns(uuid),
+  applicant_sees_property(uuid), applicant_sees_agent(uuid), viewing_visible(viewings), viewing_writable(viewings) to app_user;
+do $$ declare r text; begin
+  foreach r in array array['anonymous', 'authenticated', 'anon', 'authenticator', 'service_role'] loop
+    if exists (select 1 from pg_roles where rolname = r) then
+      execute format('revoke all on all tables in schema public from %I', r);
+      execute format('revoke all on all sequences in schema public from %I', r);
+      execute format('revoke all on all functions in schema public from %I', r);
+    end if;
+  end loop;
+end $$;
 `;

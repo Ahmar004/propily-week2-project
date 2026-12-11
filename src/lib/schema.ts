@@ -24,6 +24,13 @@ create table if not exists users (
   work_end smallint not null default 17 check (work_end between 1 and 24),
   check (work_end > work_start)
 );
+-- production accounts: access can be removed, links and sessions carry a version that is bumped to end them,
+-- and a person added by an admin has no password until they open their one time link
+alter table users add column if not exists active boolean not null default true;
+alter table users add column if not exists token_version int not null default 0;
+alter table users alter column password_hash drop not null;
+alter table users add column if not exists has_password boolean generated always as (password_hash is not null) stored;
+alter table agencies add column if not exists created_at timestamptz not null default now();
 
 create table if not exists properties (
   id uuid primary key default gen_random_uuid(),
@@ -93,7 +100,9 @@ grant app_user to current_user;
 revoke all on agencies, users, properties, viewings, audit_log, login_failures from app_user;
 grant usage on schema public to app_user;
 grant select on agencies, properties, viewings, audit_log to app_user;
-grant select (id, agency_id, name, email, role, work_start, work_end) on users to app_user;
+grant select (id, agency_id, name, email, role, work_start, work_end, active, has_password, token_version) on users to app_user;
+grant insert (agency_id, name, email, role, work_start, work_end) on users to app_user;
+grant update (name, work_start, work_end, active, token_version) on users to app_user;
 grant insert (agency_id, landlord_id, address, postcode, lat, lng) on properties to app_user;
 grant insert (agency_id, property_id, agent_id, applicant_name, applicant_email, starts_at, ends_at) on viewings to app_user;
 grant update (agent_id, starts_at, ends_at, status, link_version, updated_at) on viewings to app_user;
@@ -119,6 +128,12 @@ create or replace function applicant_sees_agent(uid uuid) returns boolean langua
 drop policy if exists users_sel on users;
 create policy users_sel on users for select using (
   agency_id = app_agency() and (app_role() in ('admin','agent','landlord') or (app_role() = 'applicant' and applicant_sees_agent(id))));
+
+drop policy if exists users_ins on users;
+create policy users_ins on users for insert with check (agency_id = app_agency() and app_role() = 'admin');
+drop policy if exists users_upd on users;
+create policy users_upd on users for update using (agency_id = app_agency() and app_role() = 'admin')
+  with check (agency_id = app_agency() and app_role() = 'admin');
 
 drop policy if exists props_sel on properties;
 create policy props_sel on properties for select using (
@@ -176,11 +191,32 @@ drop trigger if exists viewings_audit on viewings;
 create trigger viewings_audit after insert or update on viewings
   for each row execute function audit_viewing();
 
+-- team changes are logged too: who added, removed or restored whom
+create or replace function audit_user() returns trigger language plpgsql security definer set search_path = public as $$
+declare act text;
+begin
+  if tg_op = 'INSERT' then act := 'member added';
+  elsif old.active and not new.active then act := 'access removed';
+  elsif new.active and not old.active then act := 'access restored';
+  elsif old.password_hash is null and new.password_hash is not null then act := 'joined';
+  elsif new.token_version <> old.token_version and new.password_hash is not distinct from old.password_hash then act := 'new access link';
+  elsif new.name <> old.name or new.work_start <> old.work_start or new.work_end <> old.work_end then act := 'details changed';
+  else return new;
+  end if;
+  insert into audit_log(agency_id, actor, action, detail)
+  values (new.agency_id, coalesce(nullif(current_setting('app.actor', true), ''), new.name), act,
+    jsonb_build_object('user_id', new.id, 'name', new.name, 'role', new.role, 'work_start', new.work_start, 'work_end', new.work_end));
+  return new;
+end $$;
+drop trigger if exists users_audit on users;
+create trigger users_audit after insert or update on users
+  for each row execute function audit_user();
+
 -- defence in depth for hosted Postgres (Neon or Supabase can expose tables through a data API):
 -- no other role may touch our tables, and only app_user may call the helper functions
 alter table login_failures enable row level security;
 revoke all on function app_agency(), app_uid(), app_role(), app_viewing(), landlord_owns(uuid),
-  applicant_sees_property(uuid), applicant_sees_agent(uuid), viewing_visible(viewings), viewing_writable(viewings), audit_viewing() from public;
+  applicant_sees_property(uuid), applicant_sees_agent(uuid), viewing_visible(viewings), viewing_writable(viewings), audit_viewing(), audit_user() from public;
 grant execute on function app_agency(), app_uid(), app_role(), app_viewing(), landlord_owns(uuid),
   applicant_sees_property(uuid), applicant_sees_agent(uuid), viewing_visible(viewings), viewing_writable(viewings) to app_user;
 do $$ declare r text; begin

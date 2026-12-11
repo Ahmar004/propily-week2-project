@@ -18,7 +18,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {
-    if (r.status === 401 && !path.startsWith("/login") && !path.startsWith("/applicant")) location.href = "/login?expired=1";
+    if (r.status === 401 && !["/login", "/applicant", "/access", "/signup"].some((p) => path.startsWith(p))) location.href = "/login?expired=1";
     throw new ApiError(r.status, data.error ?? "Something went wrong. Please try again.");
   }
   return data as T;

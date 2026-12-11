@@ -3,7 +3,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Icon } from "@/components/icons";
 
 export type User = { id: string; name: string; email: string; role: "admin" | "agent" | "landlord"; agency: string };
-export type Agent = { id: string; name: string; work_start: number; work_end: number };
+export type Agent = { id: string; name: string; work_start: number; work_end: number; active: boolean };
 export type Property = { id: string; address: string; postcode: string; landlord_id: string | null; landlord_name: string | null };
 export type Me = { user: User; agents: Agent[]; properties: Property[]; landlords: { id: string; name: string }[] };
 export type Viewing = {
@@ -86,7 +86,7 @@ export function LinkActions({ link, applicant, address, when, onNewLink }: { lin
   );
 }
 
-function CopyButton({ text }: { text: string }) {
+export function CopyButton({ text }: { text: string }) {
   const ref = useRef<HTMLButtonElement>(null);
   return (
     <button ref={ref} className="btn btn-primary !py-2 text-sm" onClick={async () => {

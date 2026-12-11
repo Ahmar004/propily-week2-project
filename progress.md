@@ -1,26 +1,30 @@
 # Progress
 
 ## Done
-- Challenge analysed, roadmap rewritten (`Roadmap.md`), `CLAUDE.md` written at the project root.
-- Next.js app with all 8 parts in a first version, deployed to https://viewly-scheduler.vercel.app (embedded PGlite per server instance).
-- Landing page with scroll driven motion (pinned sideways feature track, scrubbed steps, route drawing, outline band, zoom, counters).
-- 5 database rule tests pass (`npm test`).
+- Challenge analysed, roadmap rewritten (`Roadmap.md`), `CLAUDE.md` at the project root.
+- All 8 parts built and deployed to https://viewly-scheduler.vercel.app, now on a real Neon Postgres database (London region).
+- Security hardening: column level grants, audit log the app cannot edit, login rate limit, same site check, security headers, input limits, working hours and past time checks, replaceable magic links, data API lockdown for hosted Postgres.
+- Admins add properties by postcode. Calendar time grid (day and week, drag to move, phone list view).
+- Landing page with scroll driven motion, plain copy, sideways scroll on phones too.
+- WSL2 Ubuntu and Docker Engine installed. 11 database rule tests pass on PGlite and on real Postgres 17 in Docker.
+- Chrome device guard: Claude in Chrome may only drive the owner's PC (saved deviceId, hook in user settings).
 
 ## Decisions from the owner (11 Dec)
-- Live database: **Neon via the Vercel marketplace**.
-- WSL: install now and restart Windows, then install Docker Engine inside WSL Ubuntu.
+- Live database: Neon via the Vercel marketplace.
+- `/app` must be production grade for real agencies. Demo data may stay.
 
-## Where to resume (hardening phase)
-1. After the restart: finish WSL (Ubuntu), install Docker Engine inside it as root, run `docker compose up` from `app/`.
-2. Add `pg` adapter (DATABASE_URL) next to PGlite; Postgres service in docker compose; migrate and seed script.
-3. Security hardening: column level grants, audit table write protected, login rate limit, Origin check, security headers, input limits, working hours and past time checks, magic link versioning.
-4. Admin can add properties (postcode lookup) so judges can test with new data.
-5. Calendar time grid (day and week), mobile layout; landing copy rewrite (plain language, no emojis, hyphens or italics), sideways scroll on mobile.
-6. Tests: API test with 20 real HTTP requests, Playwright end to end, CI workflow.
-7. Neon via Vercel, redeploy, verify everything in Chrome on desktop and mobile sizes.
-8. README: laws of software engineering at top, one command start, demo logins, diagram, what broke and why.
+## In progress: production readiness (owner's request, 11 Dec)
+1. Create an agency (sign up) with its first admin. Rate limited.
+2. Team screen for admins: add agent, landlord or admin; one time "set your password" link; new link for a forgotten password; change working hours; remove or restore access (blocked while the person has upcoming viewings).
+3. Change password. Sessions end at once when the password changes or access is removed (token version in the session).
+4. Team changes in the audit log. Empty states that guide a brand new agency.
+5. Unit tests for all of the above, then Playwright end to end (`e2e/app.spec.ts`, written, not run yet).
 
-## WSL status (11 Dec)
-- `wsl --install` and the Virtual Machine Platform feature were enabled (admin prompts accepted). A Windows restart is pending.
-- The CPU reports `VirtualizationFirmwareEnabled: False`. WSL2 and Docker need **SVM Mode** turned on in the BIOS (AMD Ryzen 5 3600).
-- After the restart: `wsl --install -d Ubuntu --no-launch`, then `wsl -d Ubuntu -u root` to install Docker Engine, then `docker compose up` from the repo root.
+## Next
+6. CI workflow (unit tests, build, e2e, docker compose health check). Run `docker compose up` in WSL.
+7. Deploy, then check every screen in Chrome (owner PC only) on desktop and phone sizes.
+8. README rewrite: laws link at top, one command start, demo logins, diagram, what broke and why. Sweep for hyphens, emojis and italics.
+
+## Background processes started by Claude (this session)
+- `wsl -d Ubuntu -u root -- sleep infinity`: keeps WSL awake so the Docker Postgres container (port 5433) keeps running.
+- `next start -p 3100` against Docker database `viewly_app`: local copy for checks. Restart after each build.

@@ -1,6 +1,8 @@
 # CLAUDE.md
 
-> **Claude in Chrome is enabled.** Use it whenever it helps: to check pages on localhost and on the live site, debug with the console and network logs, test every workflow on desktop and mobile sizes, and set up external services (Vercel, Neon, GitHub).
+> **Claude in Chrome is enabled.** Use it whenever it helps: to check the live site, debug with console and network logs, test every workflow on desktop and phone sizes, and set up external services.
+>
+> **Only on the owner's own PC.** Other people's devices are connected to the same account. Use only the Chrome whose deviceId is saved in `~/.claude/chrome-allowed-device.json`; a guard hook blocks every other device and blocks `switch_browser`. Never choose a browser by its "Browser 1/2/3" name, never guess. If the saved device is not connected, stop and ask the owner.
 
 Guidance for anyone (human or AI) working on this repo. Read this and `Roadmap.md` before changing anything.
 

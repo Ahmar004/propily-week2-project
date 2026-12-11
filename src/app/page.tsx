@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon, type IconName } from "@/components/icons";
 
 /* ---------- motion engine ----------
@@ -103,15 +103,15 @@ function Hero() {
     <header className="relative z-10 max-w-[1100px] mx-auto px-5 pt-28 sm:pt-40 pb-16 sm:pb-20 grid lg:grid-cols-[1.1fr_1fr] gap-10 sm:gap-12 items-center">
       <div>
         <div className="reveal"><Tag>For letting agencies</Tag></div>
-        <h1 className="text-[2.4rem] sm:text-6xl leading-[1.04] mt-4" aria-label={words.join(" ")}>
-          {words.map((w, i) => <span key={i} aria-hidden className="word mr-[.25em]" style={iv(i)}>{w}</span>)}
+        <h1 className="text-[2.4rem] sm:text-6xl leading-[1.04] mt-4">
+          {words.map((w, i) => <Fragment key={i}><span className="word" style={iv(i)}>{w}</span>{i < words.length - 1 ? " " : ""}</Fragment>)}
         </h1>
         <p className="reveal mt-6 text-lg text-muted max-w-lg" style={d(450)}>
           Phone calls, WhatsApp and spreadsheets send two agents to the same flat. Viewly gives your agency one live calendar, the best times to book, and a simple link for applicants.
         </p>
         <div className="reveal mt-8 flex flex-wrap gap-3" style={d(550)}>
-          <Link href="/login" className="btn btn-primary">Open the calendar <span className="arrow inline-grid place-items-center w-6 h-6 rounded-full bg-white text-rust"><Icon name="arrowRight" size={14} strokeWidth={3} /></span></Link>
-          <a href="#how" className="btn btn-ghost">See how it works</a>
+          <Link href="/signup" className="btn btn-primary">Create your agency <span className="arrow inline-grid place-items-center w-6 h-6 rounded-full bg-white text-rust"><Icon name="arrowRight" size={14} strokeWidth={3} /></span></Link>
+          <Link href="/login" className="btn btn-ghost">Try the demo</Link>
         </div>
       </div>
       <div className="reveal" style={d(300)} onPointerMove={tilt} onPointerLeave={reset}>
@@ -326,7 +326,7 @@ function Closing() {
     <section data-p="view" className="relative z-10 py-24 sm:py-28 text-center overflow-hidden px-5">
       <h2 className="zoom-out text-5xl sm:text-8xl leading-none">Book it once.</h2>
       <p className="reveal text-muted text-lg mt-6 max-w-xl mx-auto">One calendar for your agency. One booking per slot. No more two agents at the same door.</p>
-      <div className="reveal mt-8" style={d(120)}><Link href="/login" className="btn btn-primary text-lg !px-6 !py-3">Try the demo <span className="arrow"><Icon name="arrowRight" size={18} /></span></Link></div>
+      <div className="reveal mt-8 flex flex-wrap justify-center gap-3" style={d(120)}><Link href="/signup" className="btn btn-primary text-lg !px-6 !py-3">Create your agency <span className="arrow"><Icon name="arrowRight" size={18} /></span></Link><Link href="/login" className="btn btn-ghost text-lg !px-6 !py-3">Try the demo</Link></div>
     </section>
   );
 }
@@ -373,7 +373,7 @@ export default function Landing() {
       <Closing />
       <footer className="relative z-10 border-t border-line">
         <div className="max-w-[1100px] mx-auto px-5 py-6 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-muted">
-          <span>Viewly</span><span>Demo data only, no real clients</span><Link href="/login" className="hover:text-ink">Sign in</Link><a href="https://github.com/Ahmar004/propily-week2-project" className="hover:text-ink">GitHub</a>
+          <span>Viewly</span><span>Demo agencies use sample data only</span><Link href="/login" className="hover:text-ink">Sign in</Link><a href="https://github.com/Ahmar004/propily-week2-project" className="hover:text-ink">GitHub</a>
         </div>
       </footer>
     </div>

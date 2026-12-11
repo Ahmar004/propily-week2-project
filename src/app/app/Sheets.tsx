@@ -17,7 +17,7 @@ export function BookSheet({ me, prefill, onClose, onBooked }: { me: Me; prefill:
   const [sugs, setSugs] = useState<Suggestion[] | null>(null);
   const [sugErr, setSugErr] = useState("");
   const [pick, setPick] = useState<Suggestion | null>(null);
-  const [agentId, setAgentId] = useState(isAgent ? me.user.id : prefill.agentId ?? me.agents[0]?.id ?? "");
+  const [agentId, setAgentId] = useState(isAgent ? me.user.id : prefill.agentId ?? me.agents.find((a) => a.active)?.id ?? "");
   const agent = me.agents.find((a) => a.id === agentId);
   const times = agent ? timeOptions(agent.work_start, agent.work_end) : [];
   const [time, setTime] = useState(prefill.time ?? "");
@@ -66,6 +66,14 @@ export function BookSheet({ me, prefill, onClose, onBooked }: { me: Me; prefill:
     </Sheet>
   );
 
+  if (!me.properties.length || !me.agents.some((a) => a.active)) return (
+    <Sheet title="Book a viewing" onClose={onClose}>
+      <p className="text-sm">Before you can book, your agency needs {!me.properties.length ? "at least one property" : ""}{!me.properties.length && !me.agents.some((a) => a.active) ? " and " : ""}{!me.agents.some((a) => a.active) ? "at least one agent" : ""}.</p>
+      <p className="text-sm text-muted mt-1">{me.user.role === "admin" ? "Add them in Properties and Team." : "Please ask your agency admin to add them."}</p>
+      <button className="btn btn-ghost w-full justify-center mt-4" onClick={onClose}>OK</button>
+    </Sheet>
+  );
+
   return (
     <Sheet title="Book a viewing" onClose={onClose}>
       <form onSubmit={book} className="space-y-4" noValidate>
@@ -107,7 +115,7 @@ export function BookSheet({ me, prefill, onClose, onBooked }: { me: Me; prefill:
           <div className="grid grid-cols-2 gap-3">
             <Field label="Agent" htmlFor="b-agent">
               <select id="b-agent" className="input" value={agentId} disabled={isAgent} onChange={(e) => setAgentId(e.target.value)}>
-                {me.agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                {me.agents.filter((a) => a.active).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
               </select>
             </Field>
             <Field label="Start time (UK)" htmlFor="b-time" hint={agent ? `Works ${hhmm(agent.work_start * 60)} to ${hhmm(agent.work_end * 60)}` : undefined}>
@@ -176,7 +184,7 @@ export function DetailSheet({ me, v, onClose, onChanged }: { me: Me; v: Viewing;
               {me.user.role === "admin" && (
                 <div className="col-span-2"><Field label="Agent" htmlFor="m-agent">
                   <select id="m-agent" className="input" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
-                    {me.agents.map((a) => <option key={a.id} value={a.id}>{a.name} (works {hhmm(a.work_start * 60)} to {hhmm(a.work_end * 60)})</option>)}
+                    {me.agents.filter((a) => a.active).map((a) => <option key={a.id} value={a.id}>{a.name} (works {hhmm(a.work_start * 60)} to {hhmm(a.work_end * 60)})</option>)}
                   </select>
                 </Field></div>
               )}

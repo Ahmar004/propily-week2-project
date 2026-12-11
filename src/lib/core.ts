@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { withCtx, systemQuery, verifyPassword, type Ctx, type Db, type Q } from "./db.ts";
+import { withCtx, systemQuery, getDb, hashPassword, verifyPassword, type Ctx, type Db, type Q } from "./db.ts";
 import { londonDay, londonMinutes, londonToUtc, fmtTime, VIEW_MIN } from "./time.ts";
 
 export class AppError extends Error {
@@ -30,6 +30,7 @@ export function travelMinutes(a: { lat: number; lng: number }, b: { lat: number;
 
 function dbError(e: unknown): never {
   const msg = String((e as Error)?.message ?? e);
+  if (msg.includes("users_email_key")) throw new AppError(409, "This email already has a Viewly account. Please use another email.");
   if (msg.includes("no_double_booking")) throw new AppError(409, "This agent already has a viewing at that time. Please pick another time.");
   if (msg.includes("row-level security") || msg.includes("permission denied")) throw new AppError(403, "You do not have permission to do that.");
   throw e;
@@ -52,7 +53,7 @@ function checkSlot(start: Date, agent: Agent) {
 
 async function loadAgent(q: Q, id: unknown): Promise<Agent> {
   if (!isUuid(id)) throw new AppError(404, "We could not find that agent.");
-  const a = (await q.query<Agent>("select id, name, work_start, work_end from users where id = $1 and role = 'agent'", [id])).rows[0];
+  const a = (await q.query<Agent>("select id, name, work_start, work_end from users where id = $1 and role = 'agent' and active", [id])).rows[0];
   if (!a) throw new AppError(404, "We could not find that agent.");
   return a;
 }
@@ -138,7 +139,7 @@ export async function addProperty(ctx: Ctx, input: { address?: unknown; postcode
   return guarded(() => withCtx(ctx, async (q) => {
     let landlord: string | null = null;
     if (input.landlordId) {
-      if (!isUuid(input.landlordId) || !(await q.query("select 1 from users where id = $1 and role = 'landlord'", [input.landlordId])).rows.length)
+      if (!isUuid(input.landlordId) || !(await q.query("select 1 from users where id = $1 and role = 'landlord' and active", [input.landlordId])).rows.length)
         throw new AppError(404, "We could not find that landlord.");
       landlord = input.landlordId;
     }
@@ -159,7 +160,7 @@ export async function suggest(ctx: Ctx, propertyId: unknown, day: string, db?: D
     const prop = (await q.query<{ lat: number; lng: number }>("select lat, lng from properties where id = $1", [propertyId])).rows[0];
     if (!prop) throw new AppError(404, "We could not find that property.");
     const agents = (await q.query<Agent>(
-      `select id, name, work_start, work_end from users where role = 'agent' ${ctx.role === "agent" ? "and id = $1" : ""} order by name`,
+      `select id, name, work_start, work_end from users where role = 'agent' and active ${ctx.role === "agent" ? "and id = $1" : ""} order by name`,
       ctx.role === "agent" ? [ctx.userId] : [])).rows;
     const dayStart = londonToUtc(day, 0), dayEnd = londonToUtc(day, 24 * 60);
     const busy = (await q.query<{ agent_id: string; starts_at: Date; ends_at: Date; lat: number; lng: number }>(
@@ -240,10 +241,19 @@ export async function applicantCtx(token: unknown, db?: Db): Promise<Ctx> {
   return ctx;
 }
 
-// ---------- sign in with a simple database backed rate limit ----------
+// ---------- rate limits, kept in the database so they hold across server instances ----------
+async function rateLimit(key: string, max: number, minutes: number, message: string, db?: Db) {
+  const [c] = await systemQuery<{ n: number }>(
+    `select count(*)::int as n from login_failures where key = $1 and at > now() - make_interval(mins => $2)`, [key, minutes], db);
+  if (c.n >= max) throw new AppError(429, message);
+}
+const noteAttempt = (keys: string[], db?: Db) => systemQuery("insert into login_failures(key) select unnest($1::text[])", [keys], db);
+
+// ---------- sign in ----------
 export const MAX_FAILURES = 8;
 const DUMMY_HASH = "00000000000000000000000000000000:" + "0".repeat(64);
-export type SessionUser = { id: string; agency_id: string; name: string; email: string; role: Exclude<Ctx["role"], "applicant">; agency: string };
+export type SessionUser = { id: string; agency_id: string; name: string; email: string; role: Exclude<Ctx["role"], "applicant">; agency: string; token_version: number };
+const USER_SQL = `select u.id, u.agency_id, u.name, u.email, u.role, u.token_version, a.name as agency from users u join agencies a on a.id = u.agency_id`;
 
 export async function login(emailRaw: unknown, password: unknown, ip: string, db?: Db): Promise<SessionUser> {
   const email = cleanText(emailRaw, 120).toLowerCase();
@@ -252,25 +262,168 @@ export async function login(emailRaw: unknown, password: unknown, ip: string, db
   const [c] = await systemQuery<{ e: number; i: number }>(
     `select count(*) filter (where key = $1)::int as e, count(*) filter (where key = $2)::int as i
      from login_failures where key = any(array[$1, $2]) and at > now() - interval '15 minutes'`, keys, db);
-  // 8 wrong passwords per account, or 30 per network, in 15 minutes
+  // 8 wrong passwords per account, or 32 per network, in 15 minutes
   if (c.e >= MAX_FAILURES || c.i >= MAX_FAILURES * 4) throw new AppError(429, "Too many failed attempts. Please wait 15 minutes and try again.");
-  const [user] = await systemQuery<SessionUser & { password_hash: string }>(
-    "select u.id, u.agency_id, u.name, u.email, u.role, u.password_hash, a.name as agency from users u join agencies a on a.id = u.agency_id where u.email = $1", [email], db);
-  const ok = verifyPassword(pw, user?.password_hash ?? DUMMY_HASH) && !!user; // same work whether or not the email exists
+  const [user] = await systemQuery<SessionUser & { password_hash: string | null; active: boolean }>(
+    `${USER_SQL.replace("u.token_version,", "u.token_version, u.password_hash, u.active,")} where u.email = $1`, [email], db);
+  const ok = verifyPassword(pw, user?.password_hash ?? DUMMY_HASH) && !!user?.password_hash; // same work whether or not the email exists
   if (!ok) {
-    await systemQuery("insert into login_failures(key) select unnest($1::text[])", [keys], db);
+    await noteAttempt(keys, db);
     await systemQuery("delete from login_failures where at < now() - interval '1 day'", [], db);
     throw new AppError(401, "The email or password is not correct.");
   }
-  const { password_hash: _h, ...safe } = user;
+  if (!user.active) throw new AppError(403, "Your access has been removed. Please contact your agency admin.");
+  const { password_hash: _h, active: _a, ...safe } = user;
   return safe;
 }
 
-export async function sessionUser(uid: unknown, db?: Db): Promise<SessionUser | null> {
-  if (!isUuid(uid)) return null;
-  const [u] = await systemQuery<SessionUser>(
-    "select u.id, u.agency_id, u.name, u.email, u.role, a.name as agency from users u join agencies a on a.id = u.agency_id where u.id = $1", [uid], db);
+/** A session is valid only while the account is active and its version matches (a new password or a removed account ends it). */
+export async function sessionUser(uid: unknown, ver: unknown, db?: Db): Promise<SessionUser | null> {
+  if (!isUuid(uid) || typeof ver !== "number") return null;
+  const [u] = await systemQuery<SessionUser>(`${USER_SQL} where u.id = $1 and u.token_version = $2 and u.active and u.password_hash is not null`, [uid, ver], db);
   return u ?? null;
+}
+
+// ---------- passwords ----------
+const WEAK = ["password", "1234567890", "qwertyuiop", "letmein", "viewly"];
+function checkPassword(pw: unknown, email: string): string {
+  if (typeof pw !== "string" || pw.length < 10) throw new AppError(400, "Please choose a password of at least 10 characters.");
+  if (pw.length > 200) throw new AppError(400, "Please choose a password of up to 200 characters.");
+  const low = pw.toLowerCase();
+  if (low === email || WEAK.some((w) => low.startsWith(w)) || new Set(low).size < 4)
+    throw new AppError(400, "That password is too easy to guess. Please choose another one.");
+  return pw;
+}
+
+export async function changePassword(user: SessionUser, current: unknown, next: unknown, db?: Db): Promise<SessionUser> {
+  await rateLimit(`pw:${user.id}`, MAX_FAILURES, 15, "Too many failed attempts. Please wait 15 minutes and try again.", db);
+  const [row] = await systemQuery<{ password_hash: string }>("select password_hash from users where id = $1", [user.id], db);
+  if (!row || !verifyPassword(typeof current === "string" ? current.slice(0, 200) : "", row.password_hash)) {
+    await noteAttempt([`pw:${user.id}`], db);
+    throw new AppError(400, "Your current password is not correct.");
+  }
+  const pw = checkPassword(next, user.email);
+  // a new version ends every other session and any unused access link
+  const [u] = await systemQuery<{ token_version: number }>(
+    "update users set password_hash = $2, token_version = token_version + 1 where id = $1 and active returning token_version", [user.id, hashPassword(pw)], db);
+  if (!u) throw new AppError(401, "Please sign in again.");
+  return { ...user, token_version: u.token_version };
+}
+
+// ---------- a new agency and its first admin ----------
+export async function signup(input: { agency?: unknown; name?: unknown; email?: unknown; password?: unknown }, ip: string, db?: Db): Promise<SessionUser> {
+  const agency = cleanText(input.agency, 80), name = cleanText(input.name, 80), email = cleanText(input.email, 120).toLowerCase();
+  if (agency.length < 2 || agency.length > 80) throw new AppError(400, "Please enter your agency name (2 to 80 characters).");
+  if (!name || name.length > 80) throw new AppError(400, "Please enter your name (up to 80 characters).");
+  if (!EMAIL.test(email)) throw new AppError(400, "Please enter a valid email address.");
+  const pw = checkPassword(input.password, email);
+  await rateLimit(`signup:${ip}`, 5, 60, "Too many new accounts from this network. Please try again in an hour.", db);
+  await noteAttempt([`signup:${ip}`], db);
+  const d = db ?? (await getDb());
+  return guarded(() => d.tx(async (q) => {
+    await q.query("select set_config('app.actor', $1, true)", [name]);
+    const a = (await q.query<{ id: string }>("insert into agencies(name) values ($1) returning id", [agency])).rows[0];
+    const u = (await q.query<SessionUser>(
+      "insert into users(agency_id, name, email, password_hash, role) values ($1,$2,$3,$4,'admin') returning id, agency_id, name, email, role, token_version",
+      [a.id, name, email, hashPassword(pw)])).rows[0];
+    return { ...u, agency };
+  }));
+}
+
+// ---------- team: admins add people, who set their own password from a one time link ----------
+export const ACCESS_DAYS = 7;
+type AccessPayload = { purpose: string; uid: string; ver: number; exp: number };
+const accessToken = (u: { id: string; token_version: number }) =>
+  sign({ purpose: "access", uid: u.id, ver: u.token_version, exp: Date.now() + ACCESS_DAYS * 864e5 });
+const accessBad = () => new AppError(401, "This link is not valid, was already used, or has expired. Please ask your agency admin for a new one.");
+
+export async function accessInfo(token: unknown, db?: Db) {
+  const p = verify<AccessPayload>(token, "access");
+  if (!p || !isUuid(p.uid)) throw accessBad();
+  const [u] = await systemQuery<{ name: string; email: string; agency: string; has_password: boolean }>(
+    "select u.name, u.email, a.name as agency, u.has_password from users u join agencies a on a.id = u.agency_id where u.id = $1 and u.token_version = $2 and u.active",
+    [p.uid, p.ver], db);
+  if (!u) throw accessBad();
+  return u;
+}
+
+/** Set a password from a one time link. Bumping the version makes the link single use and ends older sessions. */
+export async function useAccessLink(token: unknown, password: unknown, db?: Db): Promise<SessionUser> {
+  const p = verify<AccessPayload>(token, "access");
+  if (!p || !isUuid(p.uid)) throw accessBad();
+  const info = await accessInfo(token, db);
+  const pw = checkPassword(password, info.email);
+  const [u] = await systemQuery<{ id: string; token_version: number }>(
+    "update users set password_hash = $3, token_version = token_version + 1 where id = $1 and token_version = $2 and active returning id, token_version",
+    [p.uid, p.ver, hashPassword(pw)], db);
+  if (!u) throw accessBad();
+  return (await sessionUser(u.id, u.token_version, db))!;
+}
+
+export type Member = { id: string; name: string; email: string; role: string; work_start: number; work_end: number; active: boolean; has_password: boolean; upcoming: number };
+
+export async function listTeam(ctx: Ctx, db?: Db): Promise<Member[]> {
+  if (ctx.role !== "admin") throw new AppError(403, "Only an agency admin can manage the team.");
+  return withCtx(ctx, async (q) => (await q.query<Member>(
+    `select u.id, u.name, u.email, u.role, u.work_start, u.work_end, u.active, u.has_password,
+       (select count(*)::int from viewings v where v.agent_id = u.id and v.status <> 'cancelled' and v.starts_at > now()) as upcoming
+     from users u order by u.active desc, array_position(array['admin','agent','landlord'], u.role), u.name`)).rows, db);
+}
+
+function hours(start: unknown, end: unknown) {
+  const s = Number(start), e = Number(end);
+  if (!Number.isInteger(s) || !Number.isInteger(e) || s < 0 || e > 24 || e <= s) throw new AppError(400, "Please choose working hours where the end is after the start.");
+  return [s, e];
+}
+
+export async function addMember(ctx: Ctx, input: { name?: unknown; email?: unknown; role?: unknown; workStart?: unknown; workEnd?: unknown }, db?: Db) {
+  if (ctx.role !== "admin") throw new AppError(403, "Only an agency admin can manage the team.");
+  const name = cleanText(input.name, 80), email = cleanText(input.email, 120).toLowerCase();
+  const role = input.role;
+  if (role !== "admin" && role !== "agent" && role !== "landlord") throw new AppError(400, "Please choose a role: admin, agent or landlord.");
+  if (!name || name.length > 80) throw new AppError(400, "Please enter their name (up to 80 characters).");
+  if (!EMAIL.test(email)) throw new AppError(400, "Please enter a valid email address.");
+  const [ws, we] = role === "agent" ? hours(input.workStart ?? 9, input.workEnd ?? 17) : [9, 17];
+  return guarded(() => withCtx(ctx, async (q) => {
+    const u = (await q.query<{ id: string; token_version: number }>(
+      "insert into users(agency_id, name, email, role, work_start, work_end) values ($1,$2,$3,$4,$5,$6) returning id, token_version",
+      [ctx.agencyId, name, email, role, ws, we])).rows[0];
+    return { id: u.id, link: `/join/${accessToken(u)}` };
+  }, db));
+}
+
+export async function updateMember(ctx: Ctx, id: unknown, input: { name?: unknown; workStart?: unknown; workEnd?: unknown; active?: unknown }, db?: Db) {
+  if (ctx.role !== "admin") throw new AppError(403, "Only an agency admin can manage the team.");
+  if (!isUuid(id)) throw new AppError(404, "We could not find that person.");
+  return guarded(() => withCtx(ctx, async (q) => {
+    const cur = (await q.query<Member>("select id, name, role, work_start, work_end, active from users where id = $1", [id])).rows[0];
+    if (!cur) throw new AppError(404, "We could not find that person.");
+    const name = input.name === undefined ? cur.name : cleanText(input.name, 80);
+    if (!name || name.length > 80) throw new AppError(400, "Please enter their name (up to 80 characters).");
+    const [ws, we] = cur.role === "agent" && (input.workStart !== undefined || input.workEnd !== undefined)
+      ? hours(input.workStart ?? cur.work_start, input.workEnd ?? cur.work_end) : [cur.work_start, cur.work_end];
+    if (input.active !== undefined && typeof input.active !== "boolean") throw new AppError(400, "Please send active as true or false.");
+    const active = input.active === undefined ? cur.active : input.active;
+    if (!active && cur.active) {
+      if (id === ctx.userId) throw new AppError(400, "You cannot remove your own access. Ask another admin to do it.");
+      const n = (await q.query<{ n: number }>("select count(*)::int as n from viewings where agent_id = $1 and status <> 'cancelled' and starts_at > now()", [id])).rows[0].n;
+      if (n) throw new AppError(409, `${cur.name} has ${n} upcoming ${n === 1 ? "viewing" : "viewings"}. Please move or cancel ${n === 1 ? "it" : "them"} first.`);
+    }
+    await q.query("update users set name = $2, work_start = $3, work_end = $4, active = $5 where id = $1", [id, name, ws, we, active]);
+    return true;
+  }, db));
+}
+
+/** A new one time link, for someone who never set a password or has forgotten it. It ends their sessions and older links. */
+export async function newAccessLink(ctx: Ctx, id: unknown, db?: Db) {
+  if (ctx.role !== "admin") throw new AppError(403, "Only an agency admin can manage the team.");
+  if (!isUuid(id)) throw new AppError(404, "We could not find that person.");
+  return guarded(() => withCtx(ctx, async (q) => {
+    const u = (await q.query<{ id: string; token_version: number }>(
+      "update users set token_version = token_version + 1 where id = $1 and active returning id, token_version", [id])).rows[0];
+    if (!u) throw new AppError(404, "We could not find that person, or their access is removed. Restore access first.");
+    return `/join/${accessToken(u)}`;
+  }, db));
 }
 
 export const describeSlot = (iso: string) => `${londonDay(iso)} ${fmtTime(iso)}`;

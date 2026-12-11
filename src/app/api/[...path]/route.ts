@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withCtx, getDb, type Ctx } from "@/lib/db";
 import {
-  AppError, addProperty, applicantCtx, bookViewing, changeViewing, getViewing, isUuid, listViewings,
-  login, magicLinkToken, sessionUser, sign, suggest, verify, type SessionUser,
+  AppError, accessInfo, addMember, addProperty, applicantCtx, bookViewing, changePassword, changeViewing, getViewing, isUuid,
+  listTeam, listViewings, login, magicLinkToken, newAccessLink, sessionUser, sign, signup, suggest, updateMember, useAccessLink,
+  verify, type SessionUser,
 } from "@/lib/core";
 
 export const runtime = "nodejs";
@@ -16,8 +17,8 @@ const cookieName = (req: NextRequest) => (isHttps(req) ? "__Host-viewly" : "view
 const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
 
 async function session(req: NextRequest): Promise<{ ctx: Ctx; user: SessionUser }> {
-  const p = verify<{ uid: string; exp: number; purpose: string }>(req.cookies.get(cookieName(req))?.value, "session");
-  const user = p && (await sessionUser(p.uid));
+  const p = verify<{ uid: string; ver: number; exp: number; purpose: string }>(req.cookies.get(cookieName(req))?.value, "session");
+  const user = p && (await sessionUser(p.uid, p.ver));
   if (!user) throw new AppError(401, "Please sign in again.");
   return { user, ctx: { agencyId: user.agency_id, userId: user.id, role: user.role, actor: user.name } };
 }
@@ -48,6 +49,15 @@ async function lookupPostcode(raw: unknown) {
   return { postcode: String(j.result.postcode), lat: Number(j.result.latitude), lng: Number(j.result.longitude) };
 }
 
+/** Sign the user in on this browser. The session carries the account version, so a new password or removed access ends it. */
+function withSession(req: NextRequest, res: NextResponse, user: SessionUser) {
+  res.cookies.set(cookieName(req), sign({ purpose: "session", uid: user.id, ver: user.token_version, exp: Date.now() + SESSION_HOURS * 3600e3 }), {
+    httpOnly: true, secure: isHttps(req), sameSite: "lax", path: "/", maxAge: SESSION_HOURS * 3600,
+  });
+  return res;
+}
+const clientIp = (req: NextRequest) => (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "local";
+
 const linkFor = async (ctx: Ctx, id: string) => {
   const v = await getViewing(ctx, id);
   if (!v) throw new AppError(404, "We could not find that viewing.");
@@ -66,13 +76,16 @@ async function handle(req: NextRequest, path: string[]) {
   }
 
   if (m === "POST" && a === "login" && !b) {
-    const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "local";
-    const user = await login(body.email, body.password, ip);
-    const res = json({ ok: true });
-    res.cookies.set(cookieName(req), sign({ purpose: "session", uid: user.id, exp: Date.now() + SESSION_HOURS * 3600e3 }), {
-      httpOnly: true, secure: isHttps(req), sameSite: "lax", path: "/", maxAge: SESSION_HOURS * 3600,
-    });
-    return res;
+    return withSession(req, json({ ok: true }), await login(body.email, body.password, clientIp(req)));
+  }
+  if (m === "POST" && a === "signup" && !b) {
+    return withSession(req, json({ ok: true }, 201), await signup(body, clientIp(req)));
+  }
+  // ---- a person added by an admin sets their password from a one time link ----
+  if (a === "access" && !b) {
+    const token = req.headers.get("x-link-token");
+    if (m === "GET") return json(await accessInfo(token));
+    if (m === "POST") return withSession(req, json({ ok: true }), await useAccessLink(token, body.password));
   }
   if (m === "POST" && a === "logout") {
     const res = json({ ok: true });
@@ -100,12 +113,24 @@ async function handle(req: NextRequest, path: string[]) {
   // ---- everything below needs a signed in user ----
   const { ctx, user } = await session(req);
 
+  if (m === "POST" && a === "password" && !b) {
+    return withSession(req, json({ ok: true }), await changePassword(user, body.current, body.next));
+  }
+
+  if (a === "team") {
+    if (b && !isUuid(b)) throw new AppError(404, "We could not find that person.");
+    if (m === "GET" && !b) return json(await listTeam(ctx));
+    if (m === "POST" && !b) return json(await addMember(ctx, body), 201);
+    if (m === "PATCH" && b && !c) { await updateMember(ctx, b, body); return json({ ok: true }); }
+    if (m === "POST" && b && c === "link") return json({ link: await newAccessLink(ctx, b) });
+  }
+
   if (m === "GET" && a === "me") {
     const data = await withCtx(ctx, async (q) => ({
       properties: (await q.query(`select p.id, p.address, p.postcode, p.landlord_id, u.name as landlord_name
         from properties p left join users u on u.id = p.landlord_id order by p.address`)).rows,
-      agents: (await q.query("select id, name, work_start, work_end from users where role = 'agent' order by name")).rows,
-      landlords: ctx.role === "admin" ? (await q.query("select id, name from users where role = 'landlord' order by name")).rows : [],
+      agents: (await q.query("select id, name, work_start, work_end, active from users where role = 'agent' order by active desc, name")).rows,
+      landlords: ctx.role === "admin" ? (await q.query("select id, name from users where role = 'landlord' and active order by name")).rows : [],
     }));
     return json({ user: { id: user.id, name: user.name, email: user.email, role: user.role, agency: user.agency }, ...data });
   }

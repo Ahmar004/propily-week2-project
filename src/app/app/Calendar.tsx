@@ -53,7 +53,9 @@ export default function Calendar({ me, view, days, viewings, agentFilter, onOpen
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   const colorOf = (id: string) => AGENT_COLORS[Math.max(0, me.agents.findIndex((a) => a.id === id)) % AGENT_COLORS.length];
 
-  const shownAgents = me.user.role === "agent" ? me.agents.filter((a) => a.id === me.user.id) : me.agents.filter((a) => !agentFilter || a.id === agentFilter);
+  // removed agents only appear on days where they still have viewings
+  const listed = me.agents.filter((a) => a.active || viewings.some((v) => v.agent_id === a.id));
+  const shownAgents = me.user.role === "agent" ? listed.filter((a) => a.id === me.user.id) : listed.filter((a) => !agentFilter || a.id === agentFilter);
   const cols: Col[] = view === "day"
     ? shownAgents.map((a) => ({ key: a.id, day: days[0], agent: a, label: a.name, sub: `${hhmm(a.work_start * 60)} to ${hhmm(a.work_end * 60)}` }))
     : days.map((d) => ({ key: d, day: d, agent: shownAgents.length === 1 ? shownAgents[0] : undefined, label: fmtDay(toIso(d, "12:00")) }));
@@ -95,7 +97,7 @@ export default function Calendar({ me, view, days, viewings, agentFilter, onOpen
   const hours = useMemo(() => Array.from({ length: END_H - START_H }, (_, i) => START_H + i), []);
 
   if (phone && view === "week") return <Agenda days={days} viewings={viewings.filter((v) => shownAgents.some((a) => a.id === v.agent_id))} colorOf={colorOf} onOpen={onOpen} onPickDay={onPickDay} />;
-  if (!cols.length) return <p className="card p-6 text-muted">There are no agents to show.</p>;
+  if (!cols.length) return <p className="card p-6 text-muted">No agents to show yet.</p>;
 
   const minW = view === "week" ? 118 : 170;
   return (

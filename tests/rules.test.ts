@@ -7,6 +7,7 @@ import { openDb, setup, withCtx, systemQuery, type Ctx, type Db } from "../src/l
 import {
   bookViewing, changeViewing, getViewing, listViewings, suggest, addProperty, login, applicantCtx,
   magicLinkToken, sign, verify, travelMinutes, MAX_FAILURES,
+  signup, sessionUser, changePassword, addMember, updateMember, newAccessLink, useAccessLink, accessInfo, listTeam,
 } from "../src/lib/core.ts";
 import { londonToUtc, londonMinutes, londonDay, addDays, toIso } from "../src/lib/time.ts";
 
@@ -222,4 +223,99 @@ test("Admins can add properties; agents cannot", async () => {
   assert.ok((await props(as("landlord1@northgate.test"))).some((p) => p.id === id));
   await assert.rejects(addProperty(as("agent1@northgate.test"), { address: "2 Test Street", lat: 51.5, lng: -0.1 }, db), { status: 403 });
   await assert.rejects(addProperty(as("admin@northgate.test"), { address: "3 Test Street", landlordId: u("landlord1@riverside.test").id, lat: 51.5, lng: -0.1 }, db), { status: 404 });
+});
+
+const tokenOf = (link: string) => link.replace("/join/", "");
+const ctxOf = (u: { id: string; agency_id: string; role: string; name: string }): Ctx => ({ agencyId: u.agency_id, userId: u.id, role: u.role as Ctx["role"], actor: u.name });
+
+test("A new agency signs up, adds an agent who sets a password from a one time link, and books a viewing", async () => {
+  const { db, as } = await fresh();
+  await assert.rejects(signup({ agency: "Oak Lettings", name: "Olive Park", email: "olive@oak.test", password: "short" }, "ip1", db), { status: 400 });
+  await assert.rejects(signup({ agency: "Oak Lettings", name: "Olive Park", email: "olive@oak.test", password: "password12345" }, "ip1", db), { status: 400 });
+  await assert.rejects(signup({ agency: "Oak", name: "Dup", email: "admin@northgate.test", password: "a long safe phrase 42" }, "ip1", db), { status: 409 });
+  const owner = await signup({ agency: "Oak Lettings", name: "Olive Park", email: "Olive@Oak.test", password: "a long safe phrase 42" }, "ip1", db);
+  assert.equal(owner.role, "admin");
+  assert.equal(owner.email, "olive@oak.test");
+  const admin = ctxOf(owner);
+
+  // a brand new agency sees nothing from the demo agencies
+  assert.equal((await listViewings(admin, new Date(0), new Date(4e12), db)).length, 0);
+  assert.deepEqual((await listTeam(admin, db)).map((m) => m.email), ["olive@oak.test"]);
+
+  const { id, link } = await addMember(admin, { name: "Ade Ray", email: "ade@oak.test", role: "agent", workStart: 8, workEnd: 16 }, db);
+  await assert.rejects(addMember(admin, { name: "X", email: "ade@oak.test", role: "agent" }, db), { status: 409 });
+  await assert.rejects(addMember(admin, { name: "X", email: "x@oak.test", role: "owner" }, db), { status: 400 });
+  await assert.rejects(addMember(admin, { name: "X", email: "x@oak.test", role: "agent", workStart: 17, workEnd: 9 }, db), { status: 400 });
+  await assert.rejects(login("ade@oak.test", "", "ip2", db), { status: 401 }); // no password yet
+
+  assert.equal((await accessInfo(tokenOf(link), db)).has_password, false);
+  const ade = await useAccessLink(tokenOf(link), "another safe phrase 7", db);
+  assert.equal(ade.id, id);
+  await assert.rejects(useAccessLink(tokenOf(link), "another safe phrase 8", db), { status: 401 }); // one time only
+  assert.equal((await login("ade@oak.test", "another safe phrase 7", "ip2", db)).id, id);
+
+  const pid = await addProperty(admin, { address: "5 Oak Street", postcode: "N1 9GU", lat: 51.53, lng: -0.12 }, db);
+  const vid = await bookViewing(admin, { propertyId: pid, agentId: id, startsAt: at("09:00"), ...applicant(1) }, db);
+  assert.ok(vid);
+  // working hours set by the admin are enforced (Ade works 08:00 to 16:00)
+  await assert.rejects(bookViewing(admin, { propertyId: pid, agentId: id, startsAt: at("16:00"), ...applicant(2) }, db), { status: 400 });
+
+  // the demo admin of another agency cannot see or touch Oak's team
+  const other = as("admin@northgate.test");
+  assert.ok(!(await listTeam(other, db)).some((m) => m.id === id));
+  await assert.rejects(updateMember(other, id, { active: false }, db), { status: 404 });
+  await assert.rejects(newAccessLink(other, id, db), { status: 404 });
+});
+
+test("Team rules: only admins manage people; removing access ends sessions; upcoming viewings block removal", async () => {
+  const { db, u, as, props } = await fresh();
+  const admin = as("admin@northgate.test"), agent = as("agent1@northgate.test"), landlord = as("landlord1@northgate.test");
+  await assert.rejects(addMember(agent, { name: "X", email: "x@n.test", role: "admin" }, db), { status: 403 });
+  await assert.rejects(listTeam(landlord, db), { status: 403 });
+  // even raw SQL as an agent cannot add or change users
+  await withCtx(agent, (q) => q.query("update users set work_end = 24 where id = $1", [agent.userId]), db); // RLS: matches no rows
+  assert.equal((await systemQuery<{ work_end: number }>("select work_end from users where id = $1", [agent.userId], db))[0].work_end, 17);
+  await assert.rejects(withCtx(agent, (q) => q.query("insert into users(agency_id, name, email, role) values ($1,'Evil','evil@x.test','admin')", [agent.agencyId]), db));
+  await assert.rejects(withCtx(admin, (q) => q.query("update users set password_hash = 'x' where id = $1", [agent.userId]), db), /permission denied/);
+  await assert.rejects(withCtx(admin, (q) => q.query("update users set role = 'admin' where id = $1", [agent.userId]), db), /permission denied/);
+
+  await assert.rejects(updateMember(admin, admin.userId, { active: false }, db), { status: 400 });
+  const noah = u("agent1@northgate.test");
+  await assert.rejects(updateMember(admin, noah.id, { active: false }, db), { status: 409 }); // demo diary has upcoming viewings
+
+  // a fresh agent with no viewings can be removed, which ends their session at once
+  const { id, link } = await addMember(admin, { name: "Temp Agent", email: "temp@n.test", role: "agent" }, db);
+  const temp = await useAccessLink(tokenOf(link), "temporary phrase 99", db);
+  assert.ok(await sessionUser(temp.id, temp.token_version, db));
+  await updateMember(admin, id, { active: false }, db);
+  assert.equal(await sessionUser(temp.id, temp.token_version, db), null);
+  await assert.rejects(login("temp@n.test", "temporary phrase 99", "ip3", db), { status: 403 });
+  const [p] = await props(admin);
+  await assert.rejects(bookViewing(admin, { propertyId: p.id, agentId: id, startsAt: at("10:00"), ...applicant(3) }, db), { status: 404 });
+  await updateMember(admin, id, { active: true }, db);
+  assert.ok(await login("temp@n.test", "temporary phrase 99", "ip3", db));
+
+  const actions = (await withCtx(admin, (q) => q.query<{ action: string }>("select action from audit_log where viewing_id is null order by id"), db)).rows.map((r) => r.action);
+  assert.deepEqual(actions.slice(-4), ["member added", "joined", "access removed", "access restored"]);
+});
+
+test("Passwords: changing one ends other sessions; a new access link resets a forgotten one", async () => {
+  const { db } = await fresh();
+  const user = await login("agent2@northgate.test", "viewly-demo", "ip4", db);
+  await assert.rejects(changePassword(user, "wrong", "new safe phrase 11", db), { status: 400 });
+  await assert.rejects(changePassword(user, "viewly-demo", "short", db), { status: 400 });
+  const after = await changePassword(user, "viewly-demo", "new safe phrase 11", db);
+  assert.equal(await sessionUser(user.id, user.token_version, db), null, "old session ended");
+  assert.ok(await sessionUser(user.id, after.token_version, db), "new session works");
+  await assert.rejects(login("agent2@northgate.test", "viewly-demo", "ip4", db), { status: 401 });
+
+  const admin = ctxOf(await login("admin@northgate.test", "viewly-demo", "ip4", db));
+  const link = await newAccessLink(admin, user.id, db);
+  assert.equal(await sessionUser(user.id, after.token_version, db), null, "a reset ends sessions");
+  const reset = await useAccessLink(tokenOf(link), "reset safe phrase 12", db);
+  assert.ok(await login("agent2@northgate.test", "reset safe phrase 12", "ip4", db));
+  assert.equal(reset.id, user.id);
+  // a forged link for another account fails
+  await assert.rejects(accessInfo(sign({ purpose: "access", uid: user.id, ver: 0, exp: Date.now() + 1e6 }), db), { status: 401 });
+  await assert.rejects(accessInfo(magicLinkToken({ id: user.id, agency_id: user.agency_id, link_version: 1 }), db), { status: 401 });
 });

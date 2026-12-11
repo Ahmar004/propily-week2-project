@@ -59,8 +59,10 @@ export function Properties({ me, onAdded, onBook }: { me: Me; onAdded: () => voi
   );
 }
 
-type AuditRow = { id: string; actor: string; action: string; at: string; applicant_name: string | null; address: string | null; agent_name: string | null; old_agent_name: string | null; detail: { starts_at?: string; old_starts_at?: string } | null };
-const ACTION_STYLE: Record<string, string> = { created: "bg-teal text-white", moved: "bg-[#6b4fbb] text-white", cancelled: "bg-[#f3dcd0] text-[#7a2f0b]", confirmed: "bg-[#dcebe7] text-[#1f4f4a]", "new link": "bg-white border border-line" };
+type AuditRow = { id: string; actor: string; action: string; at: string; applicant_name: string | null; address: string | null; agent_name: string | null; old_agent_name: string | null;
+  detail: { starts_at?: string; old_starts_at?: string; name?: string; role?: string; work_start?: number; work_end?: number } | null };
+const TEAM_ACTIONS = ["member added", "joined", "access removed", "access restored", "new access link", "details changed"];
+const ACTION_STYLE: Record<string, string> = { created: "bg-teal text-white", moved: "bg-[#6b4fbb] text-white", cancelled: "bg-[#f3dcd0] text-[#7a2f0b]", confirmed: "bg-[#dcebe7] text-[#1f4f4a]", "new link": "bg-white border border-line", "access removed": "bg-[#f3dcd0] text-[#7a2f0b]", joined: "bg-[#dcebe7] text-[#1f4f4a]" };
 const when = (iso?: string) => (iso ? `${fmtDay(iso)} ${fmtTime(iso)}` : "");
 
 export function Audit() {
@@ -76,7 +78,7 @@ export function Audit() {
   return (
     <main className="max-w-[1000px] mx-auto px-4 py-6">
       <h1 className="text-2xl">Audit log</h1>
-      <p className="text-muted text-sm mb-4">Every booking, move, confirmation and cancellation in your agency. The database writes these entries itself and nobody can edit them.</p>
+      <p className="text-muted text-sm mb-4">Every booking, move, confirmation and cancellation in your agency, and every change to the team. The database writes these entries itself and nobody can edit them.</p>
       <ErrorText>{err}</ErrorText>
       {!rows ? <p className="text-muted">Loading…</p> : rows.length === 0 ? <p className="card p-4 text-muted">No changes yet.</p> : (
         <ol className="card divide-y divide-line" data-testid="audit">
@@ -88,12 +90,16 @@ export function Audit() {
                   <span className={`text-[11px] font-extrabold uppercase tracking-wide rounded-full px-2 py-0.5 ${ACTION_STYLE[r.action] ?? "bg-white border border-line"}`}>{r.action}</span>
                   <span>by <b>{r.actor}</b></span>
                 </div>
+                {TEAM_ACTIONS.includes(r.action) ? (
+                  <div className="mt-1">{r.detail?.name} <span className="text-muted capitalize">({r.detail?.role}{r.detail?.role === "agent" && r.detail.work_start !== undefined ? `, works ${String(r.detail.work_start).padStart(2, "0")}:00 to ${String(r.detail.work_end).padStart(2, "0")}:00` : ""})</span></div>
+                ) : <>
                 <div className="mt-1">{r.address ?? "Unknown property"}{r.applicant_name ? `, applicant ${r.applicant_name}` : ""}</div>
                 <div className="text-muted text-xs mt-0.5">
                   {r.action === "moved"
                     ? `From ${when(r.detail?.old_starts_at)}${r.old_agent_name && r.old_agent_name !== r.agent_name ? ` (${r.old_agent_name})` : ""} to ${when(r.detail?.starts_at)}${r.agent_name ? ` (${r.agent_name})` : ""}`
                     : `${when(r.detail?.starts_at)}${r.agent_name ? ` with ${r.agent_name}` : ""}`}
                 </div>
+                </>}
               </div>
             </li>
           ))}

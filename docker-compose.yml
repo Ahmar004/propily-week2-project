@@ -1,10 +1,29 @@
+# One command: docker compose up
+# Then open http://localhost:3000 (demo password for every account: viewly-demo)
 services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: viewly
+      POSTGRES_DB: viewly
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d viewly"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
   app:
     build: .
     ports: ["3000:3000"]
     environment:
-      SESSION_SECRET: ${SESSION_SECRET:-local-demo-secret-change-in-prod}
-      PGDATA: /data/pg
-    volumes: ["pgdata:/data"]
+      DATABASE_URL: postgres://postgres:viewly@db:5432/viewly
+      SESSION_SECRET: ${SESSION_SECRET:-local-docker-secret-change-me-for-any-real-use-123456}
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
 volumes:
   pgdata:

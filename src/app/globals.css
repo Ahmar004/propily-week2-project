@@ -102,11 +102,10 @@ em, i { font-style: normal; }
 @keyframes blink-in { 0% { opacity: 0; transform: translateY(-6px) scale(.96) } 12%, 80% { opacity: 1; transform: none } 100% { opacity: 0 } }
 
 @media (max-width: 767px) {
-  .hscroll { height: auto !important; }
-  .hscroll-stage { position: static; height: auto; padding-block: 3rem; }
-  .hscroll-row { transform: none; overflow-x: auto; scroll-snap-type: x mandatory; width: auto; padding-bottom: 1rem; }
-  .hcard { scroll-snap-align: center; }
-  .hprogress { display: none; }
+  /* phones keep the pinned sideways scroll, with narrower cards */
+  .hcard { width: 80vw; }
+  .hscroll-stage { padding-top: 4rem; }
+  .hscroll-row { gap: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .word, .float { animation: none; }
@@ -118,3 +117,9 @@ em, i { font-style: normal; }
 }
 @keyframes grow-x { from { transform: scaleX(0); } }
 html, body { overflow-x: clip; }
+
+/* app */
+.off-hours { background: repeating-linear-gradient(135deg, rgba(86,80,63,.06) 0 6px, transparent 6px 12px); }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(24px); } }
+select.input { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2356503f' stroke-width='3'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right .75rem center; padding-right: 2rem; }
+:focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }

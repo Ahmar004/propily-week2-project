@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+> **Claude in Chrome is enabled.** Use it whenever it helps: to check pages on localhost and on the live site, debug with the console and network logs, test every workflow on desktop and mobile sizes, and set up external services (Vercel, Neon, GitHub).
+
 Guidance for anyone (human or AI) working on this repo. Read this and `Roadmap.md` before changing anything.
 
 ## What we are building

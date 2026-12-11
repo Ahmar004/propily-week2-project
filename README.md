@@ -54,4 +54,4 @@ Postgres (PGlite)
 - **Built in ~35 minutes:** move is done with date/time inputs, not drag-and-drop. Applicant emails aren't sent; the link is copied for the agent to share.
 
 ## How AI was used
-Built with Claude Code (Opus 5.5): it analysed the challenge PDF and the Jev's Playground UI with Claude-in-Chrome, rewrote the roadmap (`docs/Roadmap.md`), then wrote the schema, API, UI and tests and deployed with the Vercel CLI.
+Built with Claude Code (Opus 5.5): it analysed the challenge PDF and the Jev's Playground UI with Claude-in-Chrome, rewrote the roadmap (`Roadmap.md`), then wrote the schema, API, UI and tests and deployed with the Vercel CLI.

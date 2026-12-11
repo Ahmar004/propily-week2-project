@@ -19,3 +19,8 @@
 6. Tests: API test with 20 real HTTP requests, Playwright end to end, CI workflow.
 7. Neon via Vercel, redeploy, verify everything in Chrome on desktop and mobile sizes.
 8. README: laws of software engineering at top, one command start, demo logins, diagram, what broke and why.
+
+## WSL status (11 Dec)
+- `wsl --install` and the Virtual Machine Platform feature were enabled (admin prompts accepted). A Windows restart is pending.
+- The CPU reports `VirtualizationFirmwareEnabled: False`. WSL2 and Docker need **SVM Mode** turned on in the BIOS (AMD Ryzen 5 3600).
+- After the restart: `wsl --install -d Ubuntu --no-launch`, then `wsl -d Ubuntu -u root` to install Docker Engine, then `docker compose up` from the repo root.

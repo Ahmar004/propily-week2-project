@@ -1,0 +1,10 @@
+services:
+  app:
+    build: .
+    ports: ["3000:3000"]
+    environment:
+      SESSION_SECRET: ${SESSION_SECRET:-local-demo-secret-change-in-prod}
+      PGDATA: /data/pg
+    volumes: ["pgdata:/data"]
+volumes:
+  pgdata:

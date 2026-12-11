@@ -25,7 +25,7 @@ export default function Applicant({ params }: { params: Promise<{ token: string 
   return (
     <main className="min-h-screen grid place-items-center px-4 py-10">
       <div className="card w-full max-w-md p-7 shadow-xl">
-        <p className="eyebrow">[ Your viewing ]</p>
+        <p className="eyebrow">Your viewing</p>
         {err ? <><h1 className="text-2xl mt-2">Link not valid</h1><p className="text-muted mt-2">{err}</p></> : !v ? <p className="text-muted mt-3">Loading…</p> : (
           <>
             <h1 className="text-2xl mt-2">{v.address}</h1>

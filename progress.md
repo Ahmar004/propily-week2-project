@@ -19,9 +19,14 @@
 - 14 rule tests pass on PGlite and on Postgres 17. 14 Playwright tests pass (desktop and phone). Neon migrated. Deployed.
 - CI workflow added (rule tests on both databases, build, e2e, docker compose health check). README rewritten.
 
+- `docker compose up` verified in WSL (both containers healthy, demo sign in works). CI green on GitHub (rule tests on both databases, build, e2e, docker).
+- Fixed: idle database connections closed by the server no longer crash the process (found by CI, matters on Neon).
+
 ## Next
-- Confirm `docker compose up` in WSL and the first CI run on GitHub.
+- Optional: an email service to send applicant and access links automatically, and to verify sign up emails.
+- Optional: days off for agents (working hours are the same every day today).
 
 ## Background processes started by Claude (this session)
 - `wsl -d Ubuntu -u root -- sleep infinity`: keeps WSL awake so the Docker Postgres container (port 5433) keeps running.
 - `next start -p 3100` against Docker database `viewly_app`: local copy for checks. Restart after each build.
+- `docker compose up -d` in WSL: the one command stack on http://localhost:3000. Stop with `docker compose down` from the repo in WSL.

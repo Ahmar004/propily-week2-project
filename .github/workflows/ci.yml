@@ -1,0 +1,41 @@
+# Every push runs the same checks we run locally.
+name: CI
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: ci }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Rule tests on embedded Postgres (PGlite)
+        run: npm test
+      - name: Rule tests on real Postgres 17 (20 real connections for the double booking test)
+        run: npm test
+        env: { TEST_DATABASE_URL: "postgres://postgres:ci@localhost:5432/postgres", PG_POOL_MAX: "25" }
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: End to end tests in a real browser (desktop and phone)
+        run: npx playwright test
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: One command start
+        run: docker compose up --build -d --wait
+      - name: The app answers and the demo admin can sign in
+        run: |
+          curl -fsS http://localhost:3000/api/health
+          curl -fsS -X POST http://localhost:3000/api/login -H 'content-type: application/json' \
+            -d '{"email":"admin@northgate.test","password":"viewly-demo"}'
+      - if: failure()
+        run: docker compose logs

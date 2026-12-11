@@ -61,8 +61,8 @@ export function Properties({ me, onAdded, onBook }: { me: Me; onAdded: () => voi
 
 type AuditRow = { id: string; actor: string; action: string; at: string; applicant_name: string | null; address: string | null; agent_name: string | null; old_agent_name: string | null;
   detail: { starts_at?: string; old_starts_at?: string; name?: string; role?: string; work_start?: number; work_end?: number } | null };
-const TEAM_ACTIONS = ["member added", "joined", "access removed", "access restored", "new access link", "details changed"];
-const ACTION_STYLE: Record<string, string> = { created: "bg-teal text-white", moved: "bg-[#6b4fbb] text-white", cancelled: "bg-[#f3dcd0] text-[#7a2f0b]", confirmed: "bg-[#dcebe7] text-[#1f4f4a]", "new link": "bg-white border border-line", "access removed": "bg-[#f3dcd0] text-[#7a2f0b]", joined: "bg-[#dcebe7] text-[#1f4f4a]" };
+const TEAM_ACTIONS = ["agency created", "member added", "joined", "access removed", "access restored", "new access link", "details changed"];
+const ACTION_STYLE: Record<string, string> = { created: "bg-teal text-white", moved: "bg-[#6b4fbb] text-white", cancelled: "bg-[#f3dcd0] text-[#7a2f0b]", confirmed: "bg-[#dcebe7] text-[#1f4f4a]", "new link": "bg-white border border-line", "access removed": "bg-[#f3dcd0] text-[#7a2f0b]", joined: "bg-[#dcebe7] text-[#1f4f4a]", "agency created": "bg-teal text-white" };
 const when = (iso?: string) => (iso ? `${fmtDay(iso)} ${fmtTime(iso)}` : "");
 
 export function Audit() {
@@ -91,7 +91,7 @@ export function Audit() {
                   <span>by <b>{r.actor}</b></span>
                 </div>
                 {TEAM_ACTIONS.includes(r.action) ? (
-                  <div className="mt-1">{r.detail?.name} <span className="text-muted capitalize">({r.detail?.role}{r.detail?.role === "agent" && r.detail.work_start !== undefined ? `, works ${String(r.detail.work_start).padStart(2, "0")}:00 to ${String(r.detail.work_end).padStart(2, "0")}:00` : ""})</span></div>
+                  <div className="mt-1">{r.detail?.name} <span className="text-muted">(<span className="capitalize">{r.detail?.role}</span>{r.detail?.role === "agent" && r.detail.work_start !== undefined ? `, works ${String(r.detail.work_start).padStart(2, "0")}:00 to ${String(r.detail.work_end).padStart(2, "0")}:00` : ""})</span></div>
                 ) : <>
                 <div className="mt-1">{r.address ?? "Unknown property"}{r.applicant_name ? `, applicant ${r.applicant_name}` : ""}</div>
                 <div className="text-muted text-xs mt-0.5">

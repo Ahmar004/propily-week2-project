@@ -140,7 +140,7 @@ export default function AppPage() {
             </section>
           )}
           {!staff && <p className="card px-4 py-3 mb-3 text-sm text-muted flex items-center gap-2"><Icon name="lock" size={16} />Read only. You see viewings at your own properties.</p>}
-          {staff && <p className="text-xs text-muted mb-2 hidden sm:block">Click an empty time to book it. Drag a viewing to move it. All times are UK time.</p>}
+          {staff && !setupLeft && <p className="text-xs text-muted mb-2 hidden sm:block">Click an empty time to book it. Drag a viewing to move it. All times are UK time.</p>}
           <Calendar me={me} view={view} days={days} viewings={shown} agentFilter={agentFilter}
             onOpen={(v) => setOpenId(v.id)} onCreate={(s) => setBooking(s)} onMove={move} onPickDay={(d) => { setDay(d); setView("day"); }} />
         </main>
@@ -182,7 +182,7 @@ function AccountSheet({ me, onClose, onDone }: { me: Me; onClose: () => void; on
   return (
     <Sheet title="Account" onClose={onClose}>
       <p className="text-sm"><b>{me.user.name}</b> · {me.user.email}</p>
-      <p className="text-sm text-muted capitalize">{me.user.role} at {me.user.agency}</p>
+      <p className="text-sm text-muted"><span className="capitalize">{me.user.role}</span> at {me.user.agency}</p>
       <form onSubmit={submit} className="space-y-3 mt-5 border-t border-line pt-4" noValidate>
         <h3 className="font-extrabold">Change password</h3>
         <input type="email" autoComplete="username" value={me.user.email} readOnly hidden />

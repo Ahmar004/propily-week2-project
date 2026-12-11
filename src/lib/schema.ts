@@ -195,7 +195,8 @@ create trigger viewings_audit after insert or update on viewings
 create or replace function audit_user() returns trigger language plpgsql security definer set search_path = public as $$
 declare act text;
 begin
-  if tg_op = 'INSERT' then act := 'member added';
+  if tg_op = 'INSERT' then
+    act := case when exists (select 1 from users where agency_id = new.agency_id and id <> new.id) then 'member added' else 'agency created' end;
   elsif old.active and not new.active then act := 'access removed';
   elsif new.active and not old.active then act := 'access restored';
   elsif old.password_hash is null and new.password_hash is not null then act := 'joined';

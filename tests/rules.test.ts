@@ -241,6 +241,7 @@ test("A new agency signs up, adds an agent who sets a password from a one time l
   // a brand new agency sees nothing from the demo agencies
   assert.equal((await listViewings(admin, new Date(0), new Date(4e12), db)).length, 0);
   assert.deepEqual((await listTeam(admin, db)).map((m) => m.email), ["olive@oak.test"]);
+  assert.deepEqual((await withCtx(admin, (q) => q.query<{ action: string }>("select action from audit_log"), db)).rows.map((r) => r.action), ["agency created"]);
 
   const { id, link } = await addMember(admin, { name: "Ade Ray", email: "ade@oak.test", role: "agent", workStart: 8, workEnd: 16 }, db);
   await assert.rejects(addMember(admin, { name: "X", email: "ade@oak.test", role: "agent" }, db), { status: 409 });

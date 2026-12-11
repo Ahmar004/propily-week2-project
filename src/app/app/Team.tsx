@@ -15,7 +15,7 @@ function AccessLink({ link, name, agency }: { link: string; name: string; agency
     `Hi ${name},\n\nUse this private link to set your Viewly password for ${agency}:\n${full}\n\nThe link works once, for 7 days.`)}`;
   return (
     <div className="rounded-2xl border border-line bg-white p-3">
-      <p className="text-xs text-muted mb-2">Send this private link to {name}. It works once, for 7 days, and lets them choose their own password. Nobody else ever sees it.</p>
+      <p className="text-xs text-muted mb-2">Send this private link to {name}. It works once, for 7 days, and lets them choose their own password. Keep it private: whoever opens it first can set the password.</p>
       <input readOnly aria-label="Access link" className="input text-xs" value={full} onFocus={(e) => e.target.select()} />
       <div className="flex flex-wrap gap-2 mt-2"><CopyButton text={full} /><a className="btn btn-ghost !py-2 text-sm" href={mail}><Icon name="mail" size={16} />Email it</a></div>
     </div>

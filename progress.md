@@ -13,17 +13,14 @@
 - Live database: Neon via the Vercel marketplace.
 - `/app` must be production grade for real agencies. Demo data may stay.
 
-## In progress: production readiness (owner's request, 11 Dec)
-1. Create an agency (sign up) with its first admin. Rate limited.
-2. Team screen for admins: add agent, landlord or admin; one time "set your password" link; new link for a forgotten password; change working hours; remove or restore access (blocked while the person has upcoming viewings).
-3. Change password. Sessions end at once when the password changes or access is removed (token version in the session).
-4. Team changes in the audit log. Empty states that guide a brand new agency.
-5. Unit tests for all of the above, then Playwright end to end (`e2e/app.spec.ts`, written, not run yet).
+## Done: production readiness (owner's request, 11 Dec)
+- Agency sign up (rate limited), Team screen with one time access links, password reset by admin, remove and restore access, password change, session versioning, team changes in the audit log, setup guide for a new agency.
+- Fixed: component CSS outside Tailwind layers (responsive buttons), hero heading spaces, audit wording.
+- 14 rule tests pass on PGlite and on Postgres 17. 14 Playwright tests pass (desktop and phone). Neon migrated. Deployed.
+- CI workflow added (rule tests on both databases, build, e2e, docker compose health check). README rewritten.
 
 ## Next
-6. CI workflow (unit tests, build, e2e, docker compose health check). Run `docker compose up` in WSL.
-7. Deploy, then check every screen in Chrome (owner PC only) on desktop and phone sizes.
-8. README rewrite: laws link at top, one command start, demo logins, diagram, what broke and why. Sweep for hyphens, emojis and italics.
+- Confirm `docker compose up` in WSL and the first CI run on GitHub.
 
 ## Background processes started by Claude (this session)
 - `wsl -d Ubuntu -u root -- sleep infinity`: keeps WSL awake so the Docker Postgres container (port 5433) keeps running.

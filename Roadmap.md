@@ -22,18 +22,18 @@ Attacks to survive: the data peek, the double click, the UK clock change, the st
 2. Next.js app with all 8 parts, deployed to Vercel. Done.
 3. Landing page with scroll driven motion. Done.
 
-## Phase 2: hardening (in progress, owner's brief of 11 Dec)
+## Phase 2: hardening and production readiness (owner's brief of 11 Dec)
 
 The owner asked for a complete, robust, secure and impressive result, checked by real tests. Each step below comes from that brief.
 
-1. **Machine setup.** Install WSL (Ubuntu) and Docker Engine inside it, so `docker compose up` truly runs here. Done.
-2. **Real Postgres everywhere it matters.** `pg` driver for Docker and production, embedded PGlite only for quick local runs and tests. Live database on Neon through the Vercel marketplace (owner's choice). Driver done; Neon pending.
-3. **Security review as a senior security analyst.** Least privilege column grants, audit log the app cannot edit, login rate limit, same site check on every write, security headers, input limits, working hours and past time checks on the server, replaceable magic links. Done in code, covered by tests.
-4. **New data.** Admins can add properties by postcode, so judges can test with their own data. Done in the API; screen in progress.
-5. **Calendar a professional would use.** Time grid for day and week, drag to move on desktop, list view on phones, clear messages when something fails. In progress.
-6. **Writing.** Plain, human, precise language everywhere. No emojis, no hyphens, no italics, no vague lines such as "Built to be attacked" (use "Your dashboard is safe"). In progress.
-7. **Mobile.** Every screen works on a phone, and the landing page sideways scroll also works on a phone. In progress.
-8. **Tests.** Unit and database rule tests (done, 11 passing on PGlite and on real Postgres), API tests with 20 real HTTP requests, Playwright end to end tests for every workflow, a GitHub Actions workflow that also runs `docker compose up`. In progress.
-9. **Browser checks with Claude in Chrome.** Every workflow, popup and screen, on desktop and phone sizes, on localhost and on the live site. Pending.
-10. **README.** Link to https://lawsofsoftwareengineering.com/ at the top with the laws we adopted, one command start, demo logins, a diagram, honest "what broke and why". Pending.
+1. **Machine setup.** WSL (Ubuntu) and Docker Engine inside it, so `docker compose up` truly runs here. Done.
+2. **Real Postgres everywhere it matters.** `pg` driver for Docker and production, PGlite only for quick local runs and tests. Live database on Neon (London) through the Vercel marketplace. Done.
+3. **Security review as a senior security analyst.** Least privilege column grants, audit log the app cannot edit, sign in and sign up limits, same site check on every write, security headers, input limits, working hours and past time checks on the server, replaceable magic links, data API lockdown. Done, covered by tests.
+4. **New data and real agencies.** Admins add properties by postcode. Agencies sign up, add their team with one time access links, reset forgotten passwords, remove access, change passwords. Sessions end when the password changes or access is removed. Done, covered by tests.
+5. **Calendar a professional would use.** Time grid for day and week, drag to move on desktop, list view on phones, setup guide for a new agency, clear messages. Done.
+6. **Writing.** Plain, human, precise language everywhere. No emojis, no hyphens, no italics, no vague lines (use "Your dashboard is safe"). Done, swept.
+7. **Mobile.** Every screen works on a phone, including the landing page sideways scroll. Done, checked with phone screenshots and a phone browser test.
+8. **Tests.** 14 rule tests (embedded and real Postgres), 14 browser tests (desktop and phone), GitHub Actions also runs `docker compose up`. Done.
+9. **Browser checks with Claude in Chrome (owner PC only).** New agency flow checked on the local copy; production smoke checked. Done.
+10. **README.** Laws link at the top, one command start, demo logins, diagram, honest "what broke and why". Done.
 11. **YAGNI and KISS throughout.** No feature or layer that the brief does not need.
